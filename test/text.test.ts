@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+import { sentences } from "../src/core/text.js";
+
+describe("sentences", () => {
+  it.each([
+    ["404 errors now trigger fallback.", "404 errors now trigger fallback."],
+    ["500 errors now trigger fallback.", "500 errors now trigger fallback."],
+    ["3.12.1 is required for builds.", "3.12.1 is required for builds."],
+    ["429 限流时必须等待重试。", "429 限流时必须等待重试。"],
+    ["- 404 errors now trigger fallback.", "404 errors now trigger fallback."],
+    ["* 3.12.1 is required for builds.", "3.12.1 is required for builds."],
+    ["> - 429 限流时必须等待重试。", "429 限流时必须等待重试。"],
+    ["0.75 is the minimum threshold.", "0.75 is the minimum threshold."],
+    ["-42 is an invalid offset.", "-42 is an invalid offset."],
+    ["2026-12-24 is the deadline.", "2026-12-24 is the deadline."],
+  ])("preserves meaningful leading content in %s", (input, expected) => {
+    expect(sentences(input)).toEqual([expected]);
+  });
+
+  it("strips genuine list and quote prefixes before splitting sentences", () => {
+    expect(sentences("1. Fix the failing build\n2) Add documentation\n  * 3. 更新构建说明。\n> 123456. Verify the results.")).toEqual([
+      "Fix the failing build",
+      "Add documentation",
+      "更新构建说明。",
+      "Verify the results.",
+    ]);
+  });
+
+  it("keeps sentence splitting and table filtering", () => {
+    expect(sentences("1. Fix the build. Verify the patch.\n| Status |\n429 必须重试！500 errors now trigger fallback.")).toEqual([
+      "Fix the build.",
+      "Verify the patch.",
+      "429 必须重试！",
+      "500 errors now trigger fallback.",
+    ]);
+  });
+});
