@@ -3,7 +3,10 @@
 export function truncate(s: string, max: number): string {
   const t = s.trim();
   if (t.length <= max) return t;
-  return t.slice(0, Math.max(0, max - 1)).trimEnd() + "…";
+  let cut = Math.max(0, max - 1);
+  const last = t.charCodeAt(cut - 1);
+  if (last >= 0xd800 && last <= 0xdbff) cut -= 1; // never cut between a high and low surrogate
+  return t.slice(0, cut).trimEnd() + "…";
 }
 
 export function firstParagraph(s: string, max = 300): string {

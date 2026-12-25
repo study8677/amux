@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstParagraph, sentences, stripMarkdownNoise } from "../src/core/text.js";
+import { firstParagraph, sentences, stripMarkdownNoise, truncate } from "../src/core/text.js";
 
 describe("sentences", () => {
   it.each([
@@ -55,5 +55,19 @@ describe("stripMarkdownNoise", () => {
   it("strips empty Markdown headings so firstParagraph keeps the actual objective", () => {
     expect(stripMarkdownNoise("###\n\nFix rendering")).toBe("Fix rendering");
     expect(firstParagraph("###\n\nFix rendering")).toBe("Fix rendering");
+  });
+});
+
+describe("truncate", () => {
+  it.each([90, 200, 420])("keeps a surrogate pair whole at the %i-char boundary", (max) => {
+    const prefix = "a".repeat(max - 2);
+    expect(truncate(prefix + "\u{1F680}" + " tail", max)).toBe(prefix + "…");
+    expect(truncate(prefix + "\u{20000}" + " tail", max)).toBe(prefix + "…");
+  });
+
+  it("keeps ASCII, ordinary Chinese and untruncated text unchanged", () => {
+    expect(truncate("x".repeat(10), 5)).toBe("xxxx…");
+    expect(truncate("中".repeat(10), 5)).toBe("中中中中…");
+    expect(truncate("  short  ", 10)).toBe("short");
   });
 });
