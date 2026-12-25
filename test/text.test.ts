@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstParagraph, sentences, stripMarkdownNoise } from "../src/core/text.js";
+import { firstParagraph, sentences, stripMarkdownNoise, truncate } from "../src/core/text.js";
 
 describe("sentences", () => {
   it.each([
@@ -55,5 +55,22 @@ describe("stripMarkdownNoise", () => {
   it("strips empty Markdown headings so firstParagraph keeps the actual objective", () => {
     expect(stripMarkdownNoise("###\n\nFix rendering")).toBe("Fix rendering");
     expect(firstParagraph("###\n\nFix rendering")).toBe("Fix rendering");
+  });
+});
+
+describe("truncate", () => {
+  it("does not split an emoji surrogate pair at the boundary", () => {
+    const out = truncate("a".repeat(10) + "😀" + "b".repeat(20), 12);
+    expect(out).toBe("a".repeat(10) + "…");
+    expect(out.isWellFormed()).toBe(true);
+  });
+  it("does not split supplementary-plane Han at the boundary", () => {
+    const out = truncate("a".repeat(10) + "𐮷" + "b".repeat(20), 12);
+    expect(out).toBe("a".repeat(10) + "…");
+    expect(out.isWellFormed()).toBe(true);
+  });
+  it("keeps ASCII and BMP Chinese truncation unchanged", () => {
+    expect(truncate("abcdefghijklmnop", 10)).toBe("abcdefghi…");
+    expect(truncate("中文摘要内容继续延伸", 6)).toBe("中文摘要内…");
   });
 });
