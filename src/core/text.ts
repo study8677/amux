@@ -24,7 +24,7 @@ export function stripMarkdownNoise(s: string): string {
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
     .replace(/\[([^\]]+)\]\((?:file:\/\/)?[^)]*\)/g, "$1")
     .replace(/\*\*([^*]+)\*\*/g, "$1")
-    .replace(/^#+[ \t]+/gm, "")
+    .replace(/^#+(?:[ \t]+|$)/gm, "")
     .trim();
 }
 

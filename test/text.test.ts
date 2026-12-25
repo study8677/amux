@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sentences, stripMarkdownNoise } from "../src/core/text.js";
+import { firstParagraph, sentences, stripMarkdownNoise } from "../src/core/text.js";
 
 describe("sentences", () => {
   it.each([
@@ -50,5 +50,10 @@ describe("stripMarkdownNoise", () => {
     ["## Status", "Status"],
   ])("strips Markdown heading markers in %s", (input, expected) => {
     expect(stripMarkdownNoise(input)).toBe(expected);
+  });
+
+  it("strips empty Markdown headings so firstParagraph keeps the actual objective", () => {
+    expect(stripMarkdownNoise("###\n\nFix rendering")).toBe("Fix rendering");
+    expect(firstParagraph("###\n\nFix rendering")).toBe("Fix rendering");
   });
 });
