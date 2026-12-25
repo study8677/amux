@@ -75,9 +75,10 @@ export function readTailLines(file: string, maxLines: number, chunk = 1024 * 102
       count = 0;
       for (let i = 0; i < acc.length; i++) if (acc[i] === 0x0a) count++;
     }
-    const lines = acc.toString("utf8").split("\n").filter((l) => l.trim());
+    const lines = acc.toString("utf8").split("\n");
+    lines.pop(); // the suffix after the last newline is empty or still being written
     if (pos > 0) lines.shift(); // first line may be partial
-    return lines.slice(-maxLines);
+    return lines.filter((l) => l.trim()).slice(-maxLines);
   } finally {
     fs.closeSync(fd);
   }
