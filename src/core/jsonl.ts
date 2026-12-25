@@ -142,5 +142,25 @@ export function writeJson(file: string, data: unknown): void {
 export function appendLines(file: string, lines: string[]): void {
   if (!lines.length) return;
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.appendFileSync(file, lines.join("\n") + "\n");
+  let prefix = "";
+  let size = 0;
+  try {
+    size = fs.statSync(file).size;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code !== "ENOENT") throw err;
+  }
+  if (size > 0) {
+    let fd: number | null = null;
+    try {
+      fd = fs.openSync(file, "r");
+      const last = Buffer.alloc(1);
+      const n = fs.readSync(fd, last, 0, 1, size - 1);
+      if (n === 1 && last[0] !== 0x0a) prefix = "\n";
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code !== "ENOENT") throw err;
+    } finally {
+      if (fd !== null) fs.closeSync(fd);
+    }
+  }
+  fs.appendFileSync(file, prefix + lines.join("\n") + "\n");
 }
