@@ -142,5 +142,21 @@ export function writeJson(file: string, data: unknown): void {
 export function appendLines(file: string, lines: string[]): void {
   if (!lines.length) return;
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.appendFileSync(file, lines.join("\n") + "\n");
+  let prefix = "";
+  try {
+    const st = fs.statSync(file);
+    if (st.size > 0) {
+      const fd = fs.openSync(file, "r");
+      try {
+        const last = Buffer.alloc(1);
+        const n = fs.readSync(fd, last, 0, 1, st.size - 1);
+        if (n === 1 && last[0] !== 0x0a) prefix = "\n";
+      } finally {
+        fs.closeSync(fd);
+      }
+    }
+  } catch {
+    // File does not exist yet; ordinary append creates it cleanly.
+  }
+  fs.appendFileSync(file, prefix + lines.join("\n") + "\n");
 }
