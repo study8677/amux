@@ -67,8 +67,12 @@ export class ProjectStore {
   appendEvents(events: NormalizedEvent[]): NormalizedEvent[] {
     if (!events.length) return [];
     const ids = this.ids();
-    const fresh = events.filter((e) => !ids.has(e.id));
-    for (const e of fresh) ids.add(e.id);
+    const fresh: NormalizedEvent[] = [];
+    for (const e of events) {
+      if (ids.has(e.id)) continue;
+      ids.add(e.id);
+      fresh.push(e);
+    }
     if (fresh.length) {
       this.ensure();
       appendLines(this.historyFile, fresh.map((e) => JSON.stringify(e)));
