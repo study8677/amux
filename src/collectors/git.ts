@@ -22,12 +22,16 @@ export function gitSnapshot(root: string): GitSnapshot | undefined {
   const top = git(root, ["rev-parse", "--show-toplevel"]);
   if (top === null) return undefined;
   const branch = git(root, ["rev-parse", "--abbrev-ref", "HEAD"])?.trim();
-  const status = git(root, ["status", "--porcelain=v1", "--untracked-files=normal"]) ?? "";
-  const dirty = status
-    .split("\n")
-    .filter(Boolean)
-    .map((l) => l.slice(3).replace(/^"|"$/g, ""))
-    .filter((f) => !f.startsWith(".amux/") && !f.startsWith(".amux"));
+  // -z keeps paths unquoted, so non-ASCII names survive core.quotePath=true.
+  const status = git(root, ["status", "--porcelain=v1", "-z", "--untracked-files=normal"]) ?? "";
+  const entries = status.split("\0").filter(Boolean);
+  const dirty: string[] = [];
+  for (let i = 0; i < entries.length; i++) {
+    const file = entries[i].slice(3);
+    // With -z, a rename/copy entry is followed by a separate source-path field.
+    if (entries[i][0] === "R" || entries[i][0] === "C") i++;
+    if (file && !file.startsWith(".amux")) dirty.push(file);
+  }
   return { branch, dirty };
 }
 
