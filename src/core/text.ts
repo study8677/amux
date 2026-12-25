@@ -33,14 +33,21 @@ export function tailLines(s: string, n: number): string {
   return lines.slice(Math.max(0, lines.length - n)).join("\n");
 }
 
+/** Strip actual list markers, not digits or punctuation that belong to the sentence. */
+function stripListPrefix(s: string): string {
+  return s.replace(/^\s*(?:[-*+>]\s+|\d{1,9}[.)]\s+)*/, "").trim();
+}
+
 /** Split text into sentences (CJK + latin aware). */
 export function sentences(s: string): string[] {
   return stripMarkdownNoise(s)
     .split("\n")
     .filter((l) => !/^\s*\|/.test(l)) // markdown table rows
+    // Strip list markers before the period-based sentence split.
+    .map(stripListPrefix)
     .join("\n")
     .split(/(?<=[。！？!?；;])\s*|\n+|(?<=\.)\s+(?=[A-Z])/)
-    .map((x) => x.replace(/^[-*>\d.)\s]+/, "").trim())
+    .map(stripListPrefix)
     .filter((x) => x.length >= 6);
 }
 

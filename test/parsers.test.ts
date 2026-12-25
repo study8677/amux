@@ -121,6 +121,21 @@ describe("rule compactor", () => {
     text,
     ...extra,
   });
+  it("preserves numeric details in extracted constraints and failures", () => {
+    const state = compactRules({
+      project: { name: "p", roots: ["/w"] },
+      manual: [],
+      events: [
+        e(1, "codex", "user_message", "- 3.12.1 must be used for builds."),
+        e(2, "codex", "agent_message", "500 errors failed because the upstream is down."),
+        e(3, "codex", "user_message", "429 限流时必须等待重试。"),
+      ],
+    });
+    expect(state.decisions.map((decision) => decision.text)).toContain("用户约束：3.12.1 must be used for builds.");
+    expect(state.decisions.map((decision) => decision.text)).toContain("用户约束：429 限流时必须等待重试。");
+    expect(state.triedAndFailed.map((pitfall) => pitfall.attempt)).toContain("500 errors failed because the upstream is down.");
+  });
+
   it("captures objective, failures, user rejections and hot files", () => {
     const s = compactRules({
       project: { name: "p", roots: ["/w"] },
