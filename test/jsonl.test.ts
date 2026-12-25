@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { appendLines, parseJsonLine, readAppended, readTailLines } from "../src/core/jsonl.js";
+import { ProjectStore } from "../src/core/store.js";
 
 it.each([undefined, 7])("only counts newline-terminated records with chunk size %s", (chunk) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "amux-jsonl-"));
@@ -70,6 +71,57 @@ it("preserves newly appended records when existing JSONL lacks a trailing newlin
     appendLines(empty, [recC]);
     expect(fs.readFileSync(empty, "utf8")).toBe(`${recC}\n`);
     expect(readTailLines(empty, 10)).toEqual([recC]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("surfaces non-ENOENT tail read errors without modifying existing data or reporting appended", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "amux-jsonl-readerr-"));
+  const file = path.join(dir, "events.jsonl");
+  const recA = JSON.stringify({ id: "a" });
+  const recB = JSON.stringify({ id: "b" });
+
+  try {
+    fs.writeFileSync(file, `${recA}\n${recB}`);
+    const eacces = Object.assign(new Error("permission denied"), { code: "EACCES" });
+    const openSpy = vi.spyOn(fs, "openSync").mockImplementationOnce(() => {
+      throw eacces;
+    });
+    try {
+      expect(() => appendLines(file, [JSON.stringify({ id: "c" })])).toThrow("permission denied");
+    } finally {
+      openSpy.mockRestore();
+    }
+    expect(fs.readFileSync(file, "utf8")).toBe(`${recA}\n${recB}`);
+
+    // Verify ProjectStore.appendEvents also surfaces the error rather than reporting appended
+    const store = new ProjectStore(dir);
+    fs.mkdirSync(store.dir, { recursive: true });
+    fs.writeFileSync(store.historyFile, `${recA}\n${recB}`);
+    const realOpenSync = fs.openSync.bind(fs);
+    const storeSpy = vi.spyOn(fs, "openSync").mockImplementation((target, flags, mode) => {
+      if (target === store.historyFile && flags === "r") throw eacces;
+      return realOpenSync(target, flags, mode);
+    });
+    try {
+      expect(() =>
+        store.appendEvents([
+          {
+            id: "c",
+            ts: "2026-12-25T00:00:00.000Z",
+            agent: "codex",
+            kind: "msg",
+            role: "user",
+            text: "hello",
+            project: dir,
+          } as any,
+        ]),
+      ).toThrow("permission denied");
+    } finally {
+      storeSpy.mockRestore();
+    }
+    expect(fs.readFileSync(store.historyFile, "utf8")).toBe(`${recA}\n${recB}`);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
