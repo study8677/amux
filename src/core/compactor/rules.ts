@@ -214,7 +214,7 @@ export function compactRules(input: CompactInput): HandoffState {
         const absolute = path.join(root, d.slice(separator + 1)).normalize("NFC");
         if (isWithin(absolute, root)) display = relToRoots(absolute, roots, rootLabels);
       }
-      if (!activeFiles.some((f) => f.path === display || (root ? f.path === d : f.path.endsWith("/" + d))))
+      if (!activeFiles.some((f) => f.path === display || (root ? f.path === d : roots.length > 1 && f.path.endsWith("/" + d))))
         activeFiles.push({ path: display, intent: "未提交改动（git）", lastTouchedBy: "git", ts: new Date().toISOString() });
     }
   }

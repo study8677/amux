@@ -93,4 +93,20 @@ describe("active-file root identity", () => {
       ["api#1/nested/api/src/index.ts", "codex"], ["api#1/nested/api/extra.ts", "git"],
     ]);
   });
+
+  it("keeps distinct suffix-related files in single-root summaries while deduplicating identical paths", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(ts(9)));
+      const result = compact([A], [
+        user(1, "codex", "Edit nested config"),
+        change(2, "codex", A + "/src/config.ts"),
+      ], ["config.ts", "src/config.ts", "docs/readme.md"]);
+      expect(result.activeFiles).toEqual([
+        { path: "src/config.ts", intent: "Edit nested config", lastTouchedBy: "codex", ts: ts(2) },
+        { path: "config.ts", intent: "未提交改动（git）", lastTouchedBy: "git", ts: new Date(ts(9)).toISOString() },
+        { path: "docs/readme.md", intent: "未提交改动（git）", lastTouchedBy: "git", ts: new Date(ts(9)).toISOString() },
+      ]);
+    } finally { vi.useRealTimers(); }
+  });
 });
