@@ -30,4 +30,29 @@ describe("gitSnapshot dirty paths", () => {
     expect(dirty).toContain("english.txt");
     expect(dirty.some((f) => f.startsWith(".amux"))).toBe(false);
   });
+  it.each(["index", "worktree"])("handles %s renames without consuming the next entry", (kind) => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "amux-git-"));
+    const git = (args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
+    git(["init", "-q"]);
+    git(["config", "user.name", "Test"]);
+    git(["config", "user.email", "test@example.invalid"]);
+    git(["config", "status.renames", "true"]);
+    git(["config", "core.quotePath", "true"]);
+    fs.writeFileSync(path.join(root, "original.txt"), "notes\n");
+    git(["add", "original.txt"]);
+    git(["commit", "-qm", "initial"]);
+
+    if (kind === "index") {
+      git(["mv", "original.txt", "新 notes.txt"]);
+    } else {
+      fs.renameSync(path.join(root, "original.txt"), path.join(root, "新 notes.txt"));
+      git(["add", "-N", "新 notes.txt"]);
+    }
+    fs.writeFileSync(path.join(root, "z-following.txt"), "next\n");
+
+    const status = git(["status", "--porcelain=v1", "-z", "--untracked-files=normal"]);
+    const prefix = kind === "index" ? "R " : " R";
+    expect(status.split("\0")).toContain(`${prefix} 新 notes.txt`);
+    expect(gitSnapshot(root)?.dirty).toEqual(["新 notes.txt", "z-following.txt"]);
+  });
 });

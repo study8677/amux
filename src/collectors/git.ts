@@ -29,7 +29,7 @@ export function gitSnapshot(root: string): GitSnapshot | undefined {
   for (let i = 0; i < entries.length; i++) {
     const file = entries[i].slice(3);
     // With -z, a rename/copy entry is followed by a separate source-path field.
-    if (entries[i][0] === "R" || entries[i][0] === "C") i++;
+    if (/[RC]/.test(entries[i].slice(0, 2))) i++;
     if (file && !file.startsWith(".amux")) dirty.push(file);
   }
   return { branch, dirty };
