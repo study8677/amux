@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sentences } from "../src/core/text.js";
+import { sentences, stripMarkdownNoise } from "../src/core/text.js";
 
 describe("sentences", () => {
   it.each([
@@ -33,5 +33,22 @@ describe("sentences", () => {
       "429 必须重试！",
       "500 errors now trigger fallback.",
     ]);
+  });
+});
+
+describe("stripMarkdownNoise", () => {
+  it.each([
+    ["#123 fixes rendering", "#123 fixes rendering"],
+    ["#include <vector>", "#include <vector>"],
+    ["#abc123", "#abc123"],
+  ])("preserves meaningful leading hash characters in %s", (input, expected) => {
+    expect(stripMarkdownNoise(input)).toBe(expected);
+  });
+
+  it.each([
+    ["# Heading", "Heading"],
+    ["## Status", "Status"],
+  ])("strips Markdown heading markers in %s", (input, expected) => {
+    expect(stripMarkdownNoise(input)).toBe(expected);
   });
 });
