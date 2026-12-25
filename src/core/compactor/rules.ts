@@ -1,6 +1,7 @@
+import path from "node:path";
 import type { ActiveFile, Decision, HandoffState, NormalizedEvent, Pitfall, Turn } from "../types.js";
 import type { GitSnapshot } from "../../collectors/git.js";
-import { isWithin, relToRoots } from "../paths.js";
+import { isWithin, relToRoots, rootDisplayLabels } from "../paths.js";
 import { dedupeBy, firstParagraph, oneLine, sentences, truncate } from "../text.js";
 
 export interface CompactInput {
@@ -93,6 +94,7 @@ export function buildTurns(events: NormalizedEvent[]): Turn[] {
 export function compactRules(input: CompactInput): HandoffState {
   const { events, manual, project } = input;
   const roots = project.roots;
+  const rootLabels = rootDisplayLabels(roots);
   const nonManual = events.filter((e) => e.agent !== "manual");
   const last = nonManual[nonManual.length - 1];
   const turns = buildTurns(events);
@@ -179,11 +181,12 @@ export function compactRules(input: CompactInput): HandoffState {
     for (const f of e.files) {
       const abs = f.path.normalize("NFC");
       if (!roots.some((r) => isWithin(abs, r))) continue;
-      const rel = relToRoots(abs, roots);
-      const cur = scores.get(rel);
+      const rel = relToRoots(abs, roots, rootLabels);
+      const identity = path.normalize(abs);
+      const cur = scores.get(identity);
       const w = 1 + idx / Math.max(1, nonManual.length);
       const t = turnOf(e);
-      scores.set(rel, {
+      scores.set(identity, {
         path: rel,
         intent: t ? oneLine(t.user, 90) : f.op,
         lastTouchedBy: e.agent,
@@ -197,10 +200,22 @@ export function compactRules(input: CompactInput): HandoffState {
     .slice(0, 12)
     .map(({ score: _s, ...f }) => f);
   if (input.git) {
+    const generatedRoots = new Map<string, string>([...rootLabels]
+      .filter(([root, label]) => label !== path.basename(root))
+      .map(([root, label]) => [label, root]));
     for (const d of input.git.dirty.slice(0, 20)) {
       if (activeFiles.length >= 15) break;
-      if (!activeFiles.some((f) => f.path === d || f.path.endsWith("/" + d)))
-        activeFiles.push({ path: d, intent: "未提交改动（git）", lastTouchedBy: "git", ts: new Date().toISOString() });
+      const separator = d.indexOf("/");
+      const root = separator > 0 ? generatedRoots.get(d.slice(0, separator)) : undefined;
+      let display = d;
+      if (root) {
+        // A generated label identifies a particular root; a suffix can belong to another file.
+        // Use the same first-root display for a file in overlapping roots, without exposing its absolute path.
+        const absolute = path.join(root, d.slice(separator + 1)).normalize("NFC");
+        if (isWithin(absolute, root)) display = relToRoots(absolute, roots, rootLabels);
+      }
+      if (!activeFiles.some((f) => f.path === display || (root ? f.path === d : f.path.endsWith("/" + d))))
+        activeFiles.push({ path: display, intent: "未提交改动（git）", lastTouchedBy: "git", ts: new Date().toISOString() });
     }
   }
 
@@ -227,7 +242,7 @@ export function compactRules(input: CompactInput): HandoffState {
     recentTurns: turns
       .sort((a, b) => a.ts.localeCompare(b.ts))
       .slice(-5)
-      .map((t) => ({ ...t, user: oneLine(t.user, 220), agentDid: firstParagraph(t.agentDid, 320), files: t.files.map((f) => relToRoots(f, roots)).slice(0, 8) })),
+      .map((t) => ({ ...t, user: oneLine(t.user, 220), agentDid: firstParagraph(t.agentDid, 320), files: t.files.map((f) => relToRoots(f, roots, rootLabels)).slice(0, 8) })),
     git: input.git ? { branch: input.git.branch, dirty: input.git.dirty.slice(0, 30) } : undefined,
     compactor: "rules",
     stats: { events: events.length, sessions },

@@ -49,13 +49,37 @@ export function isWithin(child: string, parent: string): boolean {
   return !!rel && !rel.startsWith("..") && !path.isAbsolute(rel);
 }
 
+/** Concise, unique display labels for distinct roots, in root order. */
+export function rootDisplayLabels(roots: string[]): Map<string, string> {
+  const unique = [...new Set(roots)];
+  const counts = new Map<string, number>();
+  for (const root of unique) {
+    const base = path.basename(root);
+    counts.set(base, (counts.get(base) ?? 0) + 1);
+  }
+  // Reserve all real basenames so a generated label cannot shadow another root.
+  const used = new Set(counts.keys());
+  const labels = new Map<string, string>();
+  for (const root of unique) {
+    const base = path.basename(root);
+    let label = base;
+    if ((counts.get(base) ?? 0) > 1) {
+      let ordinal = 1;
+      do { label = `${base}#${ordinal++}`; } while (used.has(label));
+      used.add(label);
+    }
+    labels.set(root, label);
+  }
+  return labels;
+}
+
 /** Make a path relative to the first matching root (for display). */
-export function relToRoots(p: string, roots: string[]): string {
+export function relToRoots(p: string, roots: string[], labels = rootDisplayLabels(roots)): string {
   const n = p.normalize("NFC");
   for (const r of roots) {
     if (isWithin(n, r)) {
       const rel = path.relative(r, n);
-      return roots.length > 1 ? path.join(path.basename(r), rel) : rel || ".";
+      return roots.length > 1 ? path.join(labels.get(r) ?? path.basename(r), rel) : rel || ".";
     }
   }
   return n.startsWith(home) ? "~" + n.slice(home.length) : n;

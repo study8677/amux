@@ -5,7 +5,7 @@ import { findProjectForPath, routeSessions } from "./router.js";
 import { ProjectStore } from "./store.js";
 import { compact } from "./compactor/index.js";
 import { loadConfig } from "./config.js";
-import { exists, normRoot } from "./paths.js";
+import { exists, normRoot, rootDisplayLabels } from "./paths.js";
 import { getHarness, getHarnesses } from "../harness/registry.js";
 import { gitSnapshot, ensureGitExclude, type GitSnapshot } from "../collectors/git.js";
 import { loadRegistry, syncProjects } from "../projects/sync.js";
@@ -61,10 +61,11 @@ export function discoverSessions(sinceMs = 0): SessionRef[] {
 
 function mergedGit(roots: string[]): GitSnapshot | undefined {
   let out: GitSnapshot | undefined;
+  const labels = rootDisplayLabels(roots);
   for (const r of roots) {
     const g = gitSnapshot(r);
     if (!g) continue;
-    const prefix = roots.length > 1 ? path.basename(r) + "/" : "";
+    const prefix = roots.length > 1 ? (labels.get(r) ?? path.basename(r)) + "/" : "";
     out = out ?? { branch: g.branch, dirty: [] };
     out.dirty.push(...g.dirty.map((d) => prefix + d));
   }
