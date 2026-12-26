@@ -91,6 +91,8 @@ export function buildTurns(events: NormalizedEvent[]): Turn[] {
   return turns;
 }
 
+const toPosixPath = (p: string) => p.replace(/\\/g, "/");
+
 export function compactRules(input: CompactInput): HandoffState {
   const { events, manual, project } = input;
   const roots = project.roots;
@@ -214,7 +216,12 @@ export function compactRules(input: CompactInput): HandoffState {
         const absolute = path.join(root, d.slice(separator + 1)).normalize("NFC");
         if (isWithin(absolute, root)) display = relToRoots(absolute, roots, rootLabels);
       }
-      if (!activeFiles.some((f) => f.path === display || (root ? f.path === d : roots.length > 1 && f.path.endsWith("/" + d))))
+      const displayKey = toPosixPath(display);
+      const dirtyKey = toPosixPath(d);
+      if (!activeFiles.some((f) => {
+        const fileKey = toPosixPath(f.path);
+        return fileKey === displayKey || (root ? fileKey === dirtyKey : roots.length > 1 && fileKey.endsWith("/" + dirtyKey));
+      }))
         activeFiles.push({ path: display, intent: "未提交改动（git）", lastTouchedBy: "git", ts: new Date().toISOString() });
     }
   }

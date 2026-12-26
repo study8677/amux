@@ -1,3 +1,4 @@
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { compactRules } from "../src/core/compactor/rules.js";
 import { relToRoots } from "../src/core/paths.js";
@@ -108,5 +109,29 @@ describe("active-file root identity", () => {
         { path: "docs/readme.md", intent: "未提交改动（git）", lastTouchedBy: "git", ts: new Date(ts(9)).toISOString() },
       ]);
     } finally { vi.useRealTimers(); }
+  });
+
+  it("deduplicates Windows-style backslash paths against git dirty paths without merging distinct files", () => {
+    vi.useFakeTimers();
+    const origRelative = path.relative;
+    const relSpy = vi.spyOn(path, "relative").mockImplementation((from, to) =>
+      origRelative(from, to).replace(/\//g, "\\"),
+    );
+    try {
+      vi.setSystemTime(new Date(ts(9)));
+      const result = compact([A], [
+        user(1, "codex", "Edit nested config"),
+        change(2, "codex", A + "/src/config.ts"),
+      ], ["config.ts", "src/config.ts", "src/other/config.ts", "docs/readme.md"]);
+      expect(result.activeFiles).toEqual([
+        { path: "src\\config.ts", intent: "Edit nested config", lastTouchedBy: "codex", ts: ts(2) },
+        { path: "config.ts", intent: "未提交改动（git）", lastTouchedBy: "git", ts: new Date(ts(9)).toISOString() },
+        { path: "src/other/config.ts", intent: "未提交改动（git）", lastTouchedBy: "git", ts: new Date(ts(9)).toISOString() },
+        { path: "docs/readme.md", intent: "未提交改动（git）", lastTouchedBy: "git", ts: new Date(ts(9)).toISOString() },
+      ]);
+    } finally {
+      relSpy.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });
