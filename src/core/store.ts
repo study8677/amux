@@ -67,17 +67,25 @@ export class ProjectStore {
   appendEvents(events: NormalizedEvent[]): NormalizedEvent[] {
     if (!events.length) return [];
     const ids = this.ids();
+    const batchIds = new Set<string>();
     const fresh: NormalizedEvent[] = [];
     for (const e of events) {
-      if (ids.has(e.id)) continue;
-      ids.add(e.id);
+      if (ids.has(e.id) || batchIds.has(e.id)) continue;
+      batchIds.add(e.id);
       fresh.push(e);
     }
     if (fresh.length) {
-      this.ensure();
-      appendLines(this.historyFile, fresh.map((e) => JSON.stringify(e)));
-      const manual = fresh.filter((e) => e.agent === "manual");
-      if (manual.length) appendLines(this.manualFile, manual.map((e) => JSON.stringify(e)));
+      try {
+        this.ensure();
+        appendLines(this.historyFile, fresh.map((e) => JSON.stringify(e)));
+        for (const id of batchIds) ids.add(id);
+        const manual = fresh.filter((e) => e.agent === "manual");
+        if (manual.length) appendLines(this.manualFile, manual.map((e) => JSON.stringify(e)));
+      } catch (err) {
+        // Reconcile from persisted history.jsonl on next append if writes failed or partially succeeded.
+        this.recentIds = null;
+        throw err;
+      }
     }
     return fresh;
   }
