@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectStore } from "../src/core/store.js";
 import type { NormalizedEvent } from "../src/core/types.js";
 
@@ -68,5 +68,51 @@ describe("ProjectStore.appendEvents", () => {
     expect(store.appendEvents(events)).toEqual(events);
     expect(store.tailEvents(10)).toEqual(events);
     expect(store.manualEvents()).toEqual([events[2]]);
+  });
+
+  it("leaves IDs eligible for retry after a failed append even with a warmed cache", () => {
+    const store = new ProjectStore(rootDir);
+    const warm = makeEvent({ id: "evt-warm", text: "warm" });
+    expect(store.appendEvents([warm])).toEqual([warm]);
+
+    const eventA = makeEvent({ id: "evt-a", agent: "manual", kind: "decision", text: "A" });
+    const eventB = makeEvent({ id: "evt-b", text: "B" });
+    const spy = vi.spyOn(fs, "appendFileSync").mockImplementationOnce(() => {
+      throw new Error("disk full");
+    });
+
+    try {
+      expect(() => store.appendEvents([eventA, eventB, eventA])).toThrow("disk full");
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(store.tailEvents(10)).toEqual([warm]);
+    expect(store.appendEvents([eventA, eventB])).toEqual([eventA, eventB]);
+    expect(store.tailEvents(10)).toEqual([warm, eventA, eventB]);
+    expect(store.manualEvents()).toEqual([eventA]);
+  });
+
+  it("reconciles partial history writes from disk before retrying remaining IDs", () => {
+    const store = new ProjectStore(rootDir);
+    const eventA = makeEvent({ id: "evt-a", text: "A" });
+    const eventB = makeEvent({ id: "evt-b", text: "B" });
+    const realAppend = fs.appendFileSync.bind(fs);
+    const spy = vi.spyOn(fs, "appendFileSync").mockImplementationOnce((file, data, options) => {
+      if (String(file).endsWith("history.jsonl")) {
+        const firstLine = String(data).split("\n")[0] + "\n";
+        realAppend(file, firstLine, options);
+      }
+      throw new Error("partial write");
+    });
+
+    try {
+      expect(() => store.appendEvents([eventA, eventB])).toThrow("partial write");
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(store.appendEvents([eventA, eventB])).toEqual([eventB]);
+    expect(store.tailEvents(10)).toEqual([eventA, eventB]);
   });
 });
