@@ -1,3 +1,4 @@
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { compactRules } from "../src/core/compactor/rules.js";
 import { relToRoots } from "../src/core/paths.js";
@@ -92,5 +93,71 @@ describe("active-file root identity", () => {
     expect(result.activeFiles.map(({ path, lastTouchedBy }) => [path, lastTouchedBy])).toEqual([
       ["api#1/nested/api/src/index.ts", "codex"], ["api#1/nested/api/extra.ts", "git"],
     ]);
+  });
+
+  it("keeps distinct suffix-related files in single-root summaries while deduplicating identical paths", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(ts(9)));
+      const result = compact([A], [
+        user(1, "codex", "Edit nested config"),
+        change(2, "codex", A + "/src/config.ts"),
+      ], ["config.ts", "src/config.ts", "docs/readme.md"]);
+      expect(result.activeFiles).toEqual([
+        { path: "src/config.ts", intent: "Edit nested config", lastTouchedBy: "codex", ts: ts(2) },
+        { path: "config.ts", intent: "未提交改动（git）", lastTouchedBy: "git", ts: new Date(ts(9)).toISOString() },
+        { path: "docs/readme.md", intent: "未提交改动（git）", lastTouchedBy: "git", ts: new Date(ts(9)).toISOString() },
+      ]);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("deduplicates Windows-style backslash paths against git dirty paths without merging distinct files", () => {
+    vi.useFakeTimers();
+    const sepDescriptor = Object.getOwnPropertyDescriptor(path, "sep")!;
+    const relSpy = vi.spyOn(path, "relative").mockImplementation((from, to) =>
+      path.posix.relative(from, to).replace(/\//g, "\\"),
+    );
+    Object.defineProperty(path, "sep", { ...sepDescriptor, value: "\\" });
+    try {
+      vi.setSystemTime(new Date(ts(9)));
+      const result = compact([A], [
+        user(1, "codex", "Edit nested config"),
+        change(2, "codex", A + "/src/config.ts"),
+      ], ["config.ts", "src/config.ts", "src/other/config.ts", "docs/readme.md"]);
+      expect(result.activeFiles).toEqual([
+        { path: "src\\config.ts", intent: "Edit nested config", lastTouchedBy: "codex", ts: ts(2) },
+        { path: "config.ts", intent: "未提交改动（git）", lastTouchedBy: "git", ts: new Date(ts(9)).toISOString() },
+        { path: "src/other/config.ts", intent: "未提交改动（git）", lastTouchedBy: "git", ts: new Date(ts(9)).toISOString() },
+        { path: "docs/readme.md", intent: "未提交改动（git）", lastTouchedBy: "git", ts: new Date(ts(9)).toISOString() },
+      ]);
+    } finally {
+      Object.defineProperty(path, "sep", sepDescriptor);
+      relSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps literal-backslash filenames distinct from slash paths on POSIX", () => {
+    vi.useFakeTimers();
+    const sepDescriptor = Object.getOwnPropertyDescriptor(path, "sep")!;
+    const relSpy = vi.spyOn(path, "relative").mockImplementation((from, to) =>
+      path.posix.relative(from, to),
+    );
+    Object.defineProperty(path, "sep", { ...sepDescriptor, value: "/" });
+    try {
+      vi.setSystemTime(new Date(ts(9)));
+      const result = compact([A], [
+        user(1, "codex", "Edit literal backslash file"),
+        change(2, "codex", A + "/src\\config.ts"),
+      ], ["src/config.ts", "src\\config.ts"]);
+      expect(result.activeFiles).toEqual([
+        { path: "src\\config.ts", intent: "Edit literal backslash file", lastTouchedBy: "codex", ts: ts(2) },
+        { path: "src/config.ts", intent: "未提交改动（git）", lastTouchedBy: "git", ts: new Date(ts(9)).toISOString() },
+      ]);
+    } finally {
+      Object.defineProperty(path, "sep", sepDescriptor);
+      relSpy.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });

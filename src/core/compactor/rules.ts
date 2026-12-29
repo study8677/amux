@@ -91,6 +91,8 @@ export function buildTurns(events: NormalizedEvent[]): Turn[] {
   return turns;
 }
 
+const nativeToPosix = (p: string) => (path.sep === "\\" ? p.replace(/\\/g, "/") : p);
+
 export function compactRules(input: CompactInput): HandoffState {
   const { events, manual, project } = input;
   const roots = project.roots;
@@ -214,7 +216,12 @@ export function compactRules(input: CompactInput): HandoffState {
         const absolute = path.join(root, d.slice(separator + 1)).normalize("NFC");
         if (isWithin(absolute, root)) display = relToRoots(absolute, roots, rootLabels);
       }
-      if (!activeFiles.some((f) => f.path === display || (root ? f.path === d : f.path.endsWith("/" + d))))
+      // Git dirty entries always use `/`, while relToRoots() uses platform-native path.sep.
+      const displayKey = root ? nativeToPosix(display) : display;
+      if (!activeFiles.some((f) => {
+        const fileKey = nativeToPosix(f.path);
+        return fileKey === displayKey || (root ? fileKey === d : roots.length > 1 && fileKey.endsWith("/" + d));
+      }))
         activeFiles.push({ path: display, intent: "未提交改动（git）", lastTouchedBy: "git", ts: new Date().toISOString() });
     }
   }
