@@ -78,6 +78,27 @@ describe("dashboard health evidence", () => {
     fs.writeFileSync(path.join(home, "mirror-events.jsonl"), events.map((event) => JSON.stringify(event)).join("\n"));
     expect(status(now).state).toBe("degraded");
   });
+  it.each([-1, 0, 1])("counts complete events when the tail starts %i bytes from a line boundary", (offset) => {
+    const first = { timestamp: new Date(now - 1000).toISOString(), status: "success", title: "café" };
+    const last = { timestamp: new Date(now).toISOString(), status: "error", error: "timeout" };
+    const prefix = JSON.stringify({ ...first, title: "outside" }) + "\n";
+    // At +1 the record is partial even though only its leading space was cut.
+    const tail = " " + JSON.stringify(first) + "\n" + JSON.stringify(last);
+    const padding = " ".repeat(256 * 1024 + offset - Buffer.byteLength(tail));
+    fs.writeFileSync(path.join(home, "mirror-events.jsonl"), prefix + tail + padding);
+
+    const result = status(now);
+    expect(result.events).toEqual(offset > 0 ? [last] : [last, first]);
+    expect(result.lastMirrorAt).toBe(offset > 0 ? null : first.timestamp);
+    expect(result.unresolvedErrors).toEqual([last]);
+  });
+  it("ignores an oversized line with no newline in the window", () => {
+    const event = JSON.stringify({ timestamp: new Date(now).toISOString(), status: "success" });
+    fs.writeFileSync(path.join(home, "mirror-events.jsonl"), event.padStart(256 * 1024 + 1));
+    const result = status(now);
+    expect(result.events).toEqual([]);
+    expect(result.lastMirrorAt).toBeNull();
+  });
   it("keeps historical records distinct from current successful writes", () => {
     write("mirror-state.json", { sourceSyncMap: { old: { targetAgent: "codex", targetSessionId: "target", turnCount: 2, updatedAt: now - 10000 } } });
     fs.writeFileSync(path.join(home, "mirror-events.jsonl"), JSON.stringify({ timestamp: new Date(now).toISOString(), status: "error", error: "timeout" }) + '\n{"partial":');

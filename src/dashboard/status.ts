@@ -56,10 +56,13 @@ function readTail(file: string): string {
     fd = fs.openSync(path.join(AMUX_HOME, file), "r");
     const size = fs.fstatSync(fd).size;
     const start = Math.max(0, size - 256 * 1024);
-    const buffer = Buffer.alloc(size - start);
-    fs.readSync(fd, buffer, 0, buffer.length, start);
-    const text = buffer.toString("utf8");
-    return start ? text.slice(text.indexOf("\n") + 1) : text;
+    // Include the preceding byte so a newline there preserves the entire window.
+    const offset = start > 0 ? start - 1 : 0;
+    const buffer = Buffer.alloc(size - offset);
+    const bytesRead = fs.readSync(fd, buffer, 0, buffer.length, offset);
+    if (start === 0) return buffer.toString("utf8", 0, bytesRead);
+    const newline = buffer.indexOf("\n");
+    return newline === -1 ? "" : buffer.toString("utf8", newline + 1, bytesRead);
   } catch {
     return "";
   } finally {
