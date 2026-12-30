@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { Command } from "commander";
+import { Command, InvalidArgumentError } from "commander";
 import pc from "picocolors";
 import { resolveWorkspace, HOME_DIR } from "./core/paths.js";
 import { getHarnesses } from "./harness/registry.js";
@@ -224,7 +224,13 @@ daemon
 daemon
   .command("log")
   .description("查看最近运行日志")
-  .option("-n, --lines <n>", "显示行数", "30")
+  .option("-n, --lines <n>", "显示行数", (value) => {
+    const count = Number(value);
+    if (!/^\d+$/.test(value) || !Number.isSafeInteger(count) || count < 1) {
+      throw new InvalidArgumentError("行数必须是正安全整数");
+    }
+    return count;
+  }, 30)
   .action((o) => {
     if (!fs.existsSync(LOG_FILE)) {
       console.log(pc.dim("暂无日志"));
@@ -232,8 +238,7 @@ daemon
     }
     const content = fs.readFileSync(LOG_FILE, "utf8");
     const lines = content.trim().split("\n");
-    const count = parseInt(o.lines, 10) || 30;
-    console.log(lines.slice(-count).join("\n"));
+    console.log(lines.slice(-o.lines).join("\n"));
   });
 
 daemon
