@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Command } from "commander";
 import pc from "picocolors";
+import { shortenHomePath } from "./cli-path.js";
 import { resolveWorkspace, HOME_DIR } from "./core/paths.js";
 import { getHarnesses } from "./harness/registry.js";
 import { label } from "./core/compactor/rules.js";
@@ -15,7 +16,7 @@ import { startDashboard } from "./dashboard/index.js";
 import { getDashboardStatus } from "./dashboard/status.js";
 import { readJson } from "./core/jsonl.js";
 
-const short = (p: string) => (p.startsWith(HOME_DIR) ? "~" + p.slice(HOME_DIR.length) : p);
+const short = (p: string) => shortenHomePath(p, HOME_DIR);
 
 const program = new Command();
 program
