@@ -134,6 +134,8 @@ projects
       console.log(pc.cyan(`\n待执行变更（${res.plan.actions.length}）：`));
       for (const a of res.plan.actions) console.log(`  ${describeAction(a)}`);
       console.log(pc.dim("\n执行 `amux projects sync --yes` 应用变更"));
+    } else if (res.plan.skipped.length) {
+      console.log(pc.yellow("\n暂无待执行变更，但有项目被跳过。"));
     } else {
       console.log(pc.green("\n✔ 两端项目已完全对齐，无需操作。"));
     }
