@@ -33,7 +33,7 @@
 
 ### 🔄 1. 双向原生会话克隆（去除一切工具噪音）
 - 在 Antigravity 聊完代码，打开 Codex Desktop，左侧列表里**已为你准备好刚刚的完整会话**！
-- **智能去噪过滤器**：坚决剔除 `ls`、`cat`、`pwd` 等底层探测命令、错误堆栈与系统注入标签，只保留真实的人类提问与 Agent 给出的代码方案及结论。
+- **智能去噪过滤器**：坚决剔除 `ls`、`cat`、`pwd` 等底层探测命令、错误堆栈与系统注入标签，只保留真实的人类提问与 Agent 给出的代码方案及结论。镜像后的对话刻意不包含原始工具调用轨迹与系统元数据，也**不会**重建工具执行状态或终端运行状态。
 - **官方接口级安全注入**：调用 Codex 官方内置 `app-server` 的 JSON-RPC 接口（`thread/start` + `thread/inject_items`），绝不暴力直接修改 SQLite 数据库。
 
 ### 🗂 2. 全局项目双向自动对齐
@@ -47,17 +47,32 @@
 
 ---
 
+## 📋 会话兼容性与支持范围
+
+某个 AI 助手能够帮你执行下面的安装命令，并不代表它的会话本身被 `amux` 的镜像同步功能支持。
+
+| 组合 / 运行形态 | 状态 | 说明与依据 |
+| --- | --- | --- |
+| **Antigravity 桌面端原生导入（v2.31）** | **已测试（仓库有记录）** | 下方本机运行状态页说明记录了 Antigravity 原生导入（`LoadSharedTrajectory`）已在本机 **2.31** 版本验证。 |
+| **本机 Codex Desktop ↔ Google Antigravity 桌面端** | **文档目标组合（未覆盖全部版本/系统）** | 文档描述的本机桌面端双向场景，基于同一台机器上的 `~/.codex`（`codex app-server` JSON-RPC）与 `~/.gemini/antigravity`（`brain/` + `conversation_summaries.db`）。 |
+| **Antigravity CLI / Codex CLI / 云端或网页会话 / 其他 Agent（Cursor、Claude 等）** | **未知 / 未验证** | 尚未经过测试，也没有对应的 CLI 或云端会话适配器；请勿假设 CLI 或云端会话可直接镜像。 |
+
+> **镜像内容边界**：仅同步清洗后的用户/助手对话文本（人类意图与 Agent 结论）。原始工具调用轨迹、命令输出与系统元数据（`<environment_context>`、`<USER_REQUEST>` 等）会被剔除，导入的对话文本**不会**重放或还原工具执行状态。
+
+---
+
 ## ⚡ 极速上手（让你的 AI 帮你一键搞定）
 
-不用自己繁琐地敲命令！**复制下面这段话直接发送给你当前的 AI 编程助手（Antigravity / Codex / Cursor / Claude 等）**，让它帮你全自动克隆、编译并启动：
+不用自己繁琐地敲命令！**复制下面这段话直接发送给你当前的 AI 编程助手（Antigravity / Codex / Cursor / Claude 等）**——任何助手都可以执行安装步骤，但会话镜像本身仅面向上述本机 Codex / Antigravity 组合：
 
 > 🤖 **把以下指令发给你的 AI：**
 > 
 > ```markdown
 > 请帮我安装并配置 amux (Agent Multiplexer)：
 > 1. 在本地克隆 https://github.com/study8677/amux 并执行 npm install && npm run build && npm link
-> 2. 执行 amux projects sync --yes 对齐我电脑上的 Codex 和 Antigravity 项目列表
-> 3. 执行 amux daemon start 在后台启动守护进程，并告诉我运行状态
+> 2. 先执行只读预览 amux projects list，让我确认检测到的项目配对后再写入任何改动
+> 3. 我确认预览结果后，再执行 amux projects sync --yes 对齐我电脑上的 Codex 和 Antigravity 项目列表
+> 4. 执行 amux daemon start 在后台启动守护进程，并告诉我运行状态
 > ```
 
 ---
@@ -74,9 +89,9 @@ npm run build
 npm link
 ```
 
-### 2. 双向对齐项目列表
+### 2. 预览并双向对齐项目列表
 ```bash
-# 预览
+# 只读预览（在执行任何写入或启动后台同步之前先运行）
 amux projects list
 
 # 执行安全对齐（写前自动备份）

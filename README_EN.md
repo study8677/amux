@@ -33,7 +33,7 @@ If you frequently juggle between **OpenAI Codex** and **Google Antigravity** dur
 
 ### 🔄 1. Bi-directional Native Thread Mirroring (Zero Tool Noise)
 - In Antigravity discussing code? Switch to Codex Desktop and find the **entire conversation already waiting for you in the sidebar**!
-- **Intelligent Noise Filter**: Strips out noisy exploration commands (`ls`, `cat`, `pwd`), internal trace stacks, and system tags. Keeps only human intent and agent conclusions.
+- **Intelligent Noise Filter**: Strips out noisy exploration commands (`ls`, `cat`, `pwd`), internal trace stacks, and system tags. Keeps only human intent and agent conclusions. Mirrored dialogue intentionally excludes raw tool traces and system metadata, and does **not** recreate tool execution state or shell/runtime state.
 - **Safe & Native**: Integrates cleanly through Codex's official `app-server` JSON-RPC protocol (`thread/start` + `thread/inject_items`). Never tampers directly with fragile SQLite databases.
 
 ### 🗂 2. Bi-directional Project Alignment
@@ -46,17 +46,32 @@ If you frequently juggle between **OpenAI Codex** and **Google Antigravity** dur
 
 ---
 
+## 📋 Session Compatibility & Scope
+
+An agent being able to run the installation commands below is separate from its conversations being supported by `amux`'s mirroring feature.
+
+| Combination / Surface | Status | Notes & Evidence |
+| --- | --- | --- |
+| **Antigravity Desktop (native import, v2.31)** | **Tested (repo-backed)** | Native Antigravity import (`LoadSharedTrajectory`) was verified locally on Antigravity **2.31** (see the local status page notes in [`README.md`](README.md)). |
+| **Local Codex Desktop ↔ Google Antigravity Desktop** | **Documented target (not verified across all builds/OSes)** | Documented local desktop workflow reading `~/.codex` (`codex app-server` JSON-RPC) and `~/.gemini/antigravity` (`brain/` + `conversation_summaries.db`) on the same machine. |
+| **Antigravity CLI / Codex CLI / Cloud or web sessions / other agents (Cursor, Claude, etc.)** | **Unknown / unverified** | Not tested or covered by current local desktop adapters; do not assume CLI or cloud sessions will mirror. |
+
+> **What is mirrored:** Only cleaned user/assistant dialogue (human intent and agent conclusions). Raw tool traces, shell outputs, and system metadata (`<environment_context>`, `<USER_REQUEST>`, etc.) are stripped, so imported chat text does **not** replay or recreate tool execution state.
+
+---
+
 ## ⚡ Quickstart (Let Your AI Agent Install It)
 
-No need to run tedious manual terminal commands! **Copy and paste the snippet below to your active AI agent (Codex / Antigravity / Cursor / Claude)**:
+No need to run tedious manual terminal commands! **Copy and paste the snippet below to your active AI agent (Codex / Antigravity / Cursor / Claude)** — note that any agent can run these setup steps, while session mirroring itself only targets the local Codex / Antigravity pairs listed above:
 
 > 🤖 **Prompt for your AI Agent:**
 > 
 > ```markdown
 > Please install and configure amux (Agent Multiplexer) for me:
 > 1. Clone https://github.com/study8677/amux locally and run `npm install && npm run build && npm link`
-> 2. Run `amux projects sync --yes` to align my local Codex and Antigravity projects
-> 3. Run `amux daemon start` to launch the background daemon, and report the live status
+> 2. First run the read-only preview `amux projects list` so I can review detected project pairings before any changes are written
+> 3. After I confirm the preview, run `amux projects sync --yes` to align my local Codex and Antigravity projects
+> 4. Run `amux daemon start` to launch the background daemon, and report the live status
 > ```
 
 ---
@@ -73,9 +88,9 @@ npm run build
 npm link
 ```
 
-### 2. Align Projects Across Agents
+### 2. Preview & Align Projects Across Agents
 ```bash
-# Preview
+# Read-only preview — run this first before any write or background sync
 amux projects list
 
 # Apply alignment (automatically backs up existing configs before write)
