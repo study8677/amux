@@ -226,13 +226,16 @@ daemon
   .description("查看最近运行日志")
   .option("-n, --lines <n>", "显示行数", "30")
   .action((o) => {
+    const count = Number(o.lines);
+    if (!/^\d+$/.test(o.lines) || !Number.isSafeInteger(count) || count < 1) {
+      throw new Error(`--lines 必须是 1 到 ${Number.MAX_SAFE_INTEGER} 之间的整数`);
+    }
     if (!fs.existsSync(LOG_FILE)) {
       console.log(pc.dim("暂无日志"));
       return;
     }
     const content = fs.readFileSync(LOG_FILE, "utf8");
     const lines = content.trim().split("\n");
-    const count = parseInt(o.lines, 10) || 30;
     console.log(lines.slice(-count).join("\n"));
   });
 
