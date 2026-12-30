@@ -8,6 +8,7 @@ import { getHarnesses } from "./harness/registry.js";
 import { label } from "./core/compactor/rules.js";
 import { syncProjects, loadRegistry, REGISTRY_FILE } from "./projects/sync.js";
 import type { Action } from "./projects/reconcile.js";
+import { describeSyncPlan } from "./projects/sync-preview.js";
 import { daemonPid, HEALTH_FILE, LOG_FILE, runDaemon, startDaemonDetached, stopDaemon } from "./daemon/daemon.js";
 import { mirrorLatestSession, reconcileMirrorDuplicates } from "./mirror/index.js";
 import { installServices, serviceInstalled, stopService } from "./daemon/service.js";
@@ -148,13 +149,7 @@ projects
   .action(async (o) => {
     const shouldApply = !o.dryRun && !!o.yes;
     const res = await syncProjects({ apply: shouldApply, confirmDeletes: !!o.forceDelete });
-    console.log(pc.bold(`项目对齐计划 · 共 ${res.plan.actions.length} 项变更`) + (o.dryRun ? pc.dim(" (预览)") : ""));
-    for (const a of res.plan.actions) console.log(`  ${describeAction(a)}`);
-    if (res.plan.heldDeletes.length) {
-      console.log(pc.red(`\n安全保护：以下 ${res.plan.heldDeletes.length} 个删除操作超过单次阈值，已被暂停：`));
-      for (const a of res.plan.heldDeletes) console.log(`  ${describeAction(a)}`);
-      console.log(pc.yellow("请手动确认无误后执行 `amux projects sync --yes --force-delete` 强制放行。"));
-    }
+    for (const line of describeSyncPlan(res.plan, !!o.dryRun, describeAction)) console.log(line);
     if (shouldApply) {
       const failures = res.applied.filter((x) => !x.ok);
       if (failures.length) {
