@@ -9,7 +9,7 @@ import { label } from "./core/compactor/rules.js";
 import { syncProjects, loadRegistry, REGISTRY_FILE } from "./projects/sync.js";
 import type { Action } from "./projects/reconcile.js";
 import { daemonPid, HEALTH_FILE, LOG_FILE, runDaemon, startDaemonDetached, stopDaemon } from "./daemon/daemon.js";
-import { mirrorLatestSession, reconcileMirrorDuplicates } from "./mirror/index.js";
+import { isBenignEmptyMirrorError, mirrorLatestSession, reconcileMirrorDuplicates } from "./mirror/index.js";
 import { installServices, serviceInstalled, stopService } from "./daemon/service.js";
 import { startDashboard } from "./dashboard/index.js";
 import { getDashboardStatus } from "./dashboard/status.js";
@@ -57,6 +57,8 @@ program
       }
       const projects = await listContextProjects();
       let successCount = 0;
+      let skippedCount = 0;
+      let failureCount = 0;
       const seenSources = new Set<string>();
       for (const p of projects) {
         if (!p.roots.length) continue;
@@ -67,19 +69,32 @@ program
               source: o.from,
               target: o.to,
             });
-            if (res.sourceSessionId && seenSources.has(res.sourceSessionId)) continue;
+            if (res.sourceSessionId && seenSources.has(res.sourceSessionId)) { skippedCount++; continue; }
             if (res.sourceSessionId) seenSources.add(res.sourceSessionId);
-            if (!res.skipped) {
+            if (res.skipped) {
+              skippedCount++;
+            } else {
               successCount++;
               const targetLabel = res.targetAgent === "codex" ? "Codex" : "Antigravity";
               console.log(`  ${pc.green("✔")} [${p.name}] 成功克隆到 ${targetLabel}「${res.title}」(${res.turnCount} 轮)`);
             }
-          } catch {
-            // Skip roots without valid active sessions
+          } catch (e) {
+            if (isBenignEmptyMirrorError(e)) {
+              skippedCount++;
+            } else {
+              failureCount++;
+              const reason = (e as NodeJS.ErrnoException)?.code ?? (e as Error)?.name ?? "Error";
+              console.error(pc.red(`  ✘ [${p.name}] 镜像失败（${reason}）`));
+            }
           }
         }
       }
-      console.log(pc.green(`\n✔ 全量镜像完成！共新增/更新 ${successCount} 个会话。`));
+      const summary = `新增/更新 ${successCount}，跳过 ${skippedCount}，失败 ${failureCount}。`;
+      if (failureCount) {
+        console.error(pc.red(`\n✘ 全量镜像部分失败：${summary}`));
+      } else {
+        console.log(pc.green(`\n✔ 全量镜像完成！${summary}`));
+      }
       return;
     }
 
