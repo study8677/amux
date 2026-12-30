@@ -49,6 +49,12 @@ function readJson<T>(file: string, fallback: T, warnings: string[]): T {
   }
 }
 
+function parseTimestamp(value: unknown): number | null {
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  const time = typeof value === "number" ? value : Date.parse(value);
+  return Number.isFinite(time) && Math.abs(time) <= 8.64e15 ? time : null;
+}
+
 /** Bound reads so long-running installations keep a lightweight dashboard. */
 function readTail(file: string): string {
   let fd: number | undefined;
@@ -90,19 +96,35 @@ export function getDashboardStatus(now = Date.now()) {
       !/没有可提取的有效对话内容|既未找到 Codex 会话，也未找到 Antigravity 会话/.test(health.lastError ?? "")
   );
   const events: MirrorEvent[] = [];
+  let skippedInvalidTimestamps = 0;
   for (const line of readTail("mirror-events.jsonl").split("\n")) {
     if (!line.trim()) continue;
     try {
       const event = JSON.parse(line) as MirrorEvent;
-      if (event.timestamp && event.status) events.push(event);
+      if (!event || typeof event !== "object" || !event.status) continue;
+      const timestamp = parseTimestamp(event.timestamp);
+      if (timestamp === null) {
+        skippedInvalidTimestamps += 1;
+        continue;
+      }
+      events.push(
+        typeof event.timestamp === "number"
+          ? { ...event, timestamp: new Date(timestamp).toISOString() }
+          : event,
+      );
     } catch { /* An in-progress final append is retried on the next refresh. */ }
   }
-  const syncState = readJson<{ sourceSyncMap?: Record<string, { targetAgent: string; targetSessionId: string; turnCount: number; updatedAt: number }> }>("mirror-state.json", {}, warnings);
+  const syncState = readJson<{ sourceSyncMap?: Record<string, { targetAgent: string; targetSessionId: string; turnCount: number; updatedAt?: unknown }> }>("mirror-state.json", {}, warnings);
   const knownTargets = new Set(events.map((e) => e.targetSessionId));
   for (const [sourceId, sync] of Object.entries(syncState.sourceSyncMap ?? {})) {
     if (knownTargets.has(sync.targetSessionId)) continue;
+    const updatedAt = parseTimestamp(sync.updatedAt);
+    if (updatedAt === null) {
+      skippedInvalidTimestamps += 1;
+      continue;
+    }
     events.push({
-      timestamp: new Date(sync.updatedAt).toISOString(),
+      timestamp: new Date(updatedAt).toISOString(),
       sourceAgent: sync.targetAgent === "codex" ? "antigravity" : "codex",
       targetAgent: sync.targetAgent,
       sourceSessionId: sourceId,
@@ -111,7 +133,10 @@ export function getDashboardStatus(now = Date.now()) {
       status: "historical",
     });
   }
-  events.sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+  if (skippedInvalidTimestamps > 0) {
+    warnings.push(`已跳过 ${skippedInvalidTimestamps} 条时间戳缺失或无效的历史记录`);
+  }
+  events.sort((a, b) => (parseTimestamp(b.timestamp) ?? 0) - (parseTimestamp(a.timestamp) ?? 0));
   const latestByProject = new Map<string, MirrorEvent>();
   for (const event of events) {
     if (event.status !== "success" && event.status !== "error" && event.status !== "skipped") continue;

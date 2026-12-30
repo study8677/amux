@@ -85,6 +85,71 @@ describe("dashboard health evidence", () => {
     expect(result.events.map((event) => event.status)).toEqual(["error", "historical"]);
     expect(result.lastMirrorAt).toBe(new Date(now - 10000).toISOString());
   });
+  it("skips historical events with missing, invalid, and out-of-range timestamps", () => {
+    const validOld = { timestamp: new Date(now - 2000).toISOString(), status: "success", workspacePath: "/project-a" };
+    const validMid = { timestamp: new Date(now - 1000).toISOString(), status: "error", workspacePath: "/project-b" };
+    const validNew = { timestamp: new Date(now).toISOString(), status: "success", workspacePath: "/project-c" };
+    const lines = [
+      validOld,
+      { timestamp: "not-a-date", status: "error", workspacePath: "/bad" },
+      { status: "error", workspacePath: "/missing" },
+      { timestamp: 1e20, status: "error", workspacePath: "/range" },
+      validNew,
+      validMid,
+    ];
+    fs.writeFileSync(path.join(home, "mirror-events.jsonl"), lines.map((line) => JSON.stringify(line)).join("\n"));
+    const result = status(now);
+    expect(result.events.map((event) => event.workspacePath)).toEqual(["/project-c", "/project-b", "/project-a"]);
+    expect(result.warnings.some((warning) => warning.includes("3") && warning.includes("时间戳"))).toBe(true);
+  });
+
+  it("skips unusable historical state entries while preserving valid state and deduplication", () => {
+    const current = { timestamp: new Date(now).toISOString(), status: "success", targetSessionId: "current", workspacePath: "/current" };
+    fs.writeFileSync(path.join(home, "mirror-events.jsonl"), JSON.stringify(current));
+    write("mirror-state.json", {
+      sourceSyncMap: {
+        valid: { targetAgent: "codex", targetSessionId: "valid-target", turnCount: 2, updatedAt: now - 10000 },
+        duplicate: { targetAgent: "codex", targetSessionId: "current", turnCount: 1, updatedAt: now - 5000 },
+        missing: { targetAgent: "codex", targetSessionId: "missing-target", turnCount: 1 },
+        invalid: { targetAgent: "codex", targetSessionId: "invalid-target", turnCount: 1, updatedAt: "not-a-timestamp" },
+        outOfRange: { targetAgent: "codex", targetSessionId: "range-target", turnCount: 1, updatedAt: 1e20 },
+      },
+    });
+    const result = status(now);
+    expect(result.events.map((event) => event.status)).toEqual(["success", "historical"]);
+    expect(result.events[1].targetSessionId).toBe("valid-target");
+    expect(result.events[1].timestamp).toBe(new Date(now - 10000).toISOString());
+    expect(result.warnings.some((warning) => warning.includes("3") && warning.includes("时间戳"))).toBe(true);
+  });
+
+  it("preserves ordering and the 60-event display limit alongside invalid timestamps", () => {
+    const lines: unknown[] = Array.from({ length: 65 }, (_, index) => ({
+      timestamp: new Date(now + index * 1000).toISOString(),
+      status: "success",
+      workspacePath: `/project-${index}`,
+    }));
+    lines.push({ timestamp: "broken", status: "error", workspacePath: "/broken" });
+    fs.writeFileSync(path.join(home, "mirror-events.jsonl"), lines.map((line) => JSON.stringify(line)).join("\n"));
+    const result = status(now);
+    expect(result.events).toHaveLength(60);
+    expect(result.events[0].workspacePath).toBe("/project-64");
+    expect(result.events[59].workspacePath).toBe("/project-5");
+    expect(result.warnings.some((warning) => warning.includes("1") && warning.includes("时间戳"))).toBe(true);
+  });
+
+  it("normalizes numeric event timestamps for display and lastMirrorAt", () => {
+    const numericTime = now - 1000;
+    const lines = [
+      { timestamp: numericTime, status: "success", workspacePath: "/numeric" },
+      { timestamp: new Date(now - 3000).toISOString(), status: "error", workspacePath: "/older" },
+    ];
+    fs.writeFileSync(path.join(home, "mirror-events.jsonl"), lines.map((line) => JSON.stringify(line)).join("\n"));
+    const result = status(now);
+    expect(result.events[0].timestamp).toBe(new Date(numericTime).toISOString());
+    expect(typeof result.events[0].timestamp).toBe("string");
+    expect(result.lastMirrorAt).toBe(new Date(numericTime).toISOString());
+  });
+
   it("serves the UI and truthful health through read-only HTTP routes", async () => {
     const server = await startDashboard({ port: 0 });
     const address = server.address();
