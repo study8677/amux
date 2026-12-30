@@ -83,7 +83,8 @@ program
               skippedCount++;
             } else {
               failureCount++;
-              console.error(pc.red(`  ✘ [${p.name}] ${root}: ${e instanceof Error ? e.message : String(e)}`));
+              const reason = (e as NodeJS.ErrnoException)?.code ?? (e as Error)?.name ?? "Error";
+              console.error(pc.red(`  ✘ [${p.name}] 镜像失败（${reason}）`));
             }
           }
         }
@@ -91,7 +92,6 @@ program
       const summary = `新增/更新 ${successCount}，跳过 ${skippedCount}，失败 ${failureCount}。`;
       if (failureCount) {
         console.error(pc.red(`\n✘ 全量镜像部分失败：${summary}`));
-        process.exitCode = 1;
       } else {
         console.log(pc.green(`\n✔ 全量镜像完成！${summary}`));
       }
