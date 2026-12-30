@@ -10,6 +10,7 @@ import { syncProjects, loadRegistry, REGISTRY_FILE } from "./projects/sync.js";
 import type { Action } from "./projects/reconcile.js";
 import { daemonPid, HEALTH_FILE, LOG_FILE, runDaemon, startDaemonDetached, stopDaemon } from "./daemon/daemon.js";
 import { mirrorLatestSession, reconcileMirrorDuplicates } from "./mirror/index.js";
+import { addMirrorScopeOptions } from "./mirror/options.js";
 import { installServices, serviceInstalled, stopService } from "./daemon/service.js";
 import { startDashboard } from "./dashboard/index.js";
 import { getDashboardStatus } from "./dashboard/status.js";
@@ -40,11 +41,9 @@ function describeAction(a: Action): string {
 }
 
 // ---------------- mirror (核心命令) ----------------
-program
+addMirrorScopeOptions(program
   .command("mirror")
-  .description("将当前项目最新的对话完整克隆到另一款 Agent（去除 ls/cat 等工具噪音，生成原生会话气泡）")
-  .option("-w, --workspace <path>", "工作区目录（默认自动定位当前项目根目录）")
-  .option("-a, --all", "对本机所有项目执行一次性全量会话镜像")
+  .description("将当前项目最新的对话完整克隆到另一款 Agent（去除 ls/cat 等工具噪音，生成原生会话气泡）"))
   .option("--to <agent>", "目标 Agent: codex 或 antigravity（不填则自动识别反向注入）")
   .option("--from <agent>", "源 Agent: codex 或 antigravity")
   .action(async (o) => {
