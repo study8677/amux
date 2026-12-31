@@ -8,12 +8,12 @@ import { getHarnesses } from "./harness/registry.js";
 import { label } from "./core/compactor/rules.js";
 import { syncProjects, loadRegistry, REGISTRY_FILE } from "./projects/sync.js";
 import type { Action } from "./projects/reconcile.js";
-import { daemonPid, HEALTH_FILE, LOG_FILE, runDaemon, startDaemonDetached, stopDaemon } from "./daemon/daemon.js";
+import { daemonPid, LOG_FILE, runDaemon, stopDaemon } from "./daemon/daemon.js";
 import { mirrorLatestSession, reconcileMirrorDuplicates } from "./mirror/index.js";
-import { installServices, serviceInstalled, stopService } from "./daemon/service.js";
+import { stopService } from "./daemon/service.js";
+import { startDaemon } from "./daemon/start.js";
 import { startDashboard } from "./dashboard/index.js";
 import { getDashboardStatus } from "./dashboard/status.js";
-import { readJson } from "./core/jsonl.js";
 
 const short = (p: string) => (p.startsWith(HOME_DIR) ? "~" + p.slice(HOME_DIR.length) : p);
 
@@ -175,26 +175,10 @@ daemon
   .command("start")
   .description("在后台启动常驻守护进程")
   .action(async () => {
-    const entry = cliPath();
-    const pid = daemonPid();
-    if (pid && !serviceInstalled()) {
-      stopDaemon();
-      for (let i = 0; i < 30 && daemonPid(); i++) await new Promise((resolve) => setTimeout(resolve, 100));
-      if (daemonPid()) throw new Error("旧后台进程仍在退出，请稍后重试");
-    }
-    if (process.platform === "darwin") await installServices(entry);
-    else if (!pid) startDaemonDetached(entry);
-    for (let i = 0; i < 100; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      const health = readJson<{ pid?: number; heartbeatAt?: string }>(HEALTH_FILE, {});
-      if (daemonPid() === health.pid && Date.now() - Date.parse(health.heartbeatAt ?? "") < 5000) {
-        console.log(pc.green(`✔ amux 后台运行中 (PID: ${health.pid})`));
-        console.log(pc.dim(process.platform === "darwin" ? "  已启用登录启动和异常退出自动恢复" : "  已启动后台进程"));
-        console.log("  状态页面 http://127.0.0.1:4317");
-        return;
-      }
-    }
-    throw new Error(`启动后未收到健康心跳，请查看 ${LOG_FILE}`);
+    const started = await startDaemon(cliPath());
+    console.log(pc.green(`✔ amux 后台运行中 (PID: ${started.pid})`));
+    console.log(pc.dim(started.serviceManaged ? "  已启用登录启动和异常退出自动恢复" : "  已启动后台进程"));
+    console.log("  状态页面 http://127.0.0.1:4317");
   });
 
 daemon
