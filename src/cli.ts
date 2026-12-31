@@ -7,6 +7,7 @@ import { resolveWorkspace, HOME_DIR } from "./core/paths.js";
 import { getHarnesses } from "./harness/registry.js";
 import { label } from "./core/compactor/rules.js";
 import { syncProjects, loadRegistry, REGISTRY_FILE } from "./projects/sync.js";
+import { syncResultSummary } from "./projects/sync-summary.js";
 import type { Action } from "./projects/reconcile.js";
 import { daemonPid, HEALTH_FILE, LOG_FILE, runDaemon, startDaemonDetached, stopDaemon } from "./daemon/daemon.js";
 import { mirrorLatestSession, reconcileMirrorDuplicates } from "./mirror/index.js";
@@ -156,12 +157,11 @@ projects
       console.log(pc.yellow("请手动确认无误后执行 `amux projects sync --yes --force-delete` 强制放行。"));
     }
     if (shouldApply) {
-      const failures = res.applied.filter((x) => !x.ok);
-      if (failures.length) {
-        console.log(pc.red(`\n✖ 有 ${failures.length} 项变更执行失败（已保留注册表状态等待重试）：`));
-        for (const f of failures) console.log(`  ${describeAction(f.action)} → ${pc.red(f.error ?? "未知错误")}`);
-      } else {
-        console.log(pc.green(`\n✔ 已成功应用变更，统一注册表已写入 ${short(REGISTRY_FILE)}`));
+      const summary = syncResultSummary(res.applied, short(REGISTRY_FILE));
+      const paint = summary.tone === "failure" ? pc.red : pc.green;
+      console.log(paint(`\n${summary.text}`));
+      for (const f of res.applied.filter((x) => !x.ok)) {
+        console.log(`  ${describeAction(f.action)} → ${pc.red(f.error ?? "未知错误")}`);
       }
       for (const h of res.hints) console.log(`  ${pc.dim(h)}`);
     } else if (!o.dryRun && !o.yes && (res.plan.actions.length || res.plan.heldDeletes.length)) {
