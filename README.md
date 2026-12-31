@@ -153,6 +153,7 @@ macOS 使用两个独立的 launchd 服务运行同步后台和状态页，支�
 
 ```bash
 amux mirror               # 将当前项目最新会话清洗并克隆到对向 Agent
+amux mirror --from codex --to antigravity  # 明确指定镜像方向
 amux projects list        # 查看 Codex 与 Antigravity 的项目配对状态
 amux projects sync --yes  # 立即执行项目双向对齐
 amux daemon start|stop    # 启动/停止后台守护进程
@@ -160,6 +161,10 @@ amux daemon status        # 查看守护进程状态
 amux daemon log           # 查看实时镜像克隆日志
 amux dashboard            # 单独启动本机运行状态页
 ```
+
+**如何选择镜像方向？** 省略 `--from` 时，amux 在当前工作区分别查找两端最近一条有有效对话内容的会话。只有一端有有效会话时，就以该端为源。两端都有时，选择更新时间较晚的一端，时间相同则优先选择 Codex。两端都没有有效会话时，镜像不会执行。
+
+省略 `--to` 时，目标默认为源的另一端。单独指定 `--to` 不会反过来决定源。例如，假设 Codex 会话在 10:05 更新，Antigravity 会话在 10:00 更新，执行 `amux mirror --to codex` 仍会自动选中 Codex 作为源，因源和目标相同而报错。要从 Antigravity 镜像到 Codex，请明确指定 `amux mirror --from antigravity --to codex`。执行前请确认你有权访问所选工作区的会话数据，并且确实希望将其复制到目标端。
 
 ---
 
