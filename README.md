@@ -105,6 +105,14 @@ amux daemon log
 
 执行 `amux daemon start` 后，打开 [运行状态页](http://127.0.0.1:4317)。页面每 5 秒刷新后台心跳、最近扫描、同步结果、错误和项目配对。
 
+也可以用 `amux dashboard` 单独启动状态页。默认端口为 4317，被占用时可以用 `--port` 指定其他可用端口（1 到 65535 的整数）：
+
+```bash
+amux dashboard --port 4417   # 然后打开 http://127.0.0.1:4417
+```
+
+`--port` 只对这个单独启动的状态页生效，不会改变 `amux daemon start` 使用的端口（4317）。
+
 macOS 使用两个独立的 launchd 服务运行同步后台和状态页，支持登录启动及异常退出自动恢复。`amux daemon stop` 会暂停同步，状态页继续显示停止状态。再次执行 `amux daemon start` 可恢复。
 
 页面会分别显示历史写入记录和原生读回校验结果。状态页还会显示最近一次模型续聊、回复落盘及独立重载的验收结果。Antigravity 原生导入已在本机 2.31 版本验证。
@@ -158,7 +166,8 @@ amux projects sync --yes  # 立即执行项目双向对齐
 amux daemon start|stop    # 启动/停止后台守护进程
 amux daemon status        # 查看守护进程状态
 amux daemon log           # 查看实时镜像克隆日志
-amux dashboard            # 单独启动本机运行状态页
+amux dashboard            # 单独启动本机运行状态页（默认端口 4317）
+amux dashboard --port 4417  # 在其他端口单独启动（1–65535）
 ```
 
 ---
