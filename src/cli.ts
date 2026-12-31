@@ -130,6 +130,11 @@ projects
       console.log(pc.yellow(`\n跳过的项目（${res.plan.skipped.length}）：`));
       for (const item of res.plan.skipped) console.log(`  ${item.name}  ${pc.dim(item.reason)}`);
     }
+    if (res.plan.heldDeletes.length) {
+      console.log(pc.red(`\n安全保护：以下 ${res.plan.heldDeletes.length} 个删除操作已暂停，未执行：`));
+      for (const a of res.plan.heldDeletes) console.log(`  ${describeAction(a)}`);
+      if (!res.plan.actions.length) return;
+    }
     if (res.plan.actions.length) {
       console.log(pc.cyan(`\n待执行变更（${res.plan.actions.length}）：`));
       for (const a of res.plan.actions) console.log(`  ${describeAction(a)}`);
