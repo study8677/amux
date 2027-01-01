@@ -32,6 +32,24 @@ function cliPath(): string {
   throw new Error("请先执行 `npm run build` 生成 dist/cli.js 后再启动后台守护进程");
 }
 
+export type AppliedProjectChange = { action: Action; ok: boolean; error?: string };
+
+export function reportAppliedProjectChanges(
+  applied: readonly AppliedProjectChange[],
+  hints: readonly string[],
+  log: (message: string) => void = console.log,
+): 0 | 1 {
+  const failures = applied.filter((x) => !x.ok);
+  if (failures.length) {
+    log(pc.red(`\n✖ 有 ${failures.length} 项变更执行失败（已保留注册表状态等待重试）：`));
+    for (const f of failures) log(`  ${describeAction(f.action)} → ${pc.red(f.error ?? "未知错误")}`);
+  } else {
+    log(pc.green(`\n✔ 已成功应用变更，统一注册表已写入 ${short(REGISTRY_FILE)}`));
+  }
+  for (const h of hints) log(`  ${pc.dim(h)}`);
+  return failures.length ? 1 : 0;
+}
+
 function describeAction(a: Action): string {
   if (a.type === "create") return `${pc.green("+ 新建")} ${pc.bold(label(a.harness))} 「${a.name}」 ${pc.dim(a.roots.map(short).join(", "))}`;
   if (a.type === "update")
@@ -156,14 +174,7 @@ projects
       console.log(pc.yellow("请手动确认无误后执行 `amux projects sync --yes --force-delete` 强制放行。"));
     }
     if (shouldApply) {
-      const failures = res.applied.filter((x) => !x.ok);
-      if (failures.length) {
-        console.log(pc.red(`\n✖ 有 ${failures.length} 项变更执行失败（已保留注册表状态等待重试）：`));
-        for (const f of failures) console.log(`  ${describeAction(f.action)} → ${pc.red(f.error ?? "未知错误")}`);
-      } else {
-        console.log(pc.green(`\n✔ 已成功应用变更，统一注册表已写入 ${short(REGISTRY_FILE)}`));
-      }
-      for (const h of res.hints) console.log(`  ${pc.dim(h)}`);
+      process.exitCode = reportAppliedProjectChanges(res.applied, res.hints);
     } else if (!o.dryRun && !o.yes && (res.plan.actions.length || res.plan.heldDeletes.length)) {
       console.log(pc.yellow("\n提示：未传入 `--yes`，未写入任何更改。确认请执行：\n  amux projects sync --yes"));
     }
@@ -254,7 +265,18 @@ program.command("dashboard")
     console.log(`amux 状态页面 http://127.0.0.1:port`.replace(":port", `:${port}`));
   });
 
-program.parseAsync(process.argv).catch((e) => {
-  console.error(pc.red(`amux: ${(e as Error).message}`));
-  process.exit(1);
-});
+function isMainModule(): boolean {
+  if (!process.argv[1]) return false;
+  try {
+    return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  }
+}
+
+if (isMainModule()) {
+  program.parseAsync(process.argv).catch((e) => {
+    console.error(pc.red(`amux: ${(e as Error).message}`));
+    process.exit(1);
+  });
+}
