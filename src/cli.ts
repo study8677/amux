@@ -48,6 +48,12 @@ program
   .option("--to <agent>", "目标 Agent: codex 或 antigravity（不填则自动识别反向注入）")
   .option("--from <agent>", "源 Agent: codex 或 antigravity")
   .action(async (o) => {
+    if (o.from !== undefined && o.to !== undefined && o.from === o.to) {
+      console.error(pc.red(`参数错误: --from 和 --to 不能相同 (${o.from})`));
+      process.exitCode = 1;
+      return;
+    }
+
     const { listContextProjects } = await import("./core/engine.js");
     if (o.all) {
       console.log(pc.bold(`amux mirror --all`) + pc.dim(` · 正在对本机所有项目执行全量会话克隆...`));
