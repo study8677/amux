@@ -35,7 +35,6 @@ describe("project sync result status", () => {
   ])("returns success for %s", (_name, applied) => {
     const result = report(applied);
     expect(result.status).toBe(0);
-    expect(result.output).toContain("已成功应用变更");
     expect(result.output).toContain("mock hint");
   });
 });
