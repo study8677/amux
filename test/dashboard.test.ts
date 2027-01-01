@@ -78,6 +78,45 @@ describe("dashboard health evidence", () => {
     fs.writeFileSync(path.join(home, "mirror-events.jsonl"), events.map((event) => JSON.stringify(event)).join("\n"));
     expect(status(now).state).toBe("degraded");
   });
+  it.each([
+    ["error", "success", "running"],
+    ["success", "error", "degraded"],
+    ["error", "skipped", "running"],
+  ])("breaks timestamp ties by append order: %s then %s", (first, last, expected) => {
+    healthyDaemon();
+    const events = [first, last].map((status) => ({
+      timestamp: new Date(now).toISOString(), status, sourceAgent: "codex", workspacePath: "/sample",
+    }));
+    fs.writeFileSync(path.join(home, "mirror-events.jsonl"), events.map((e) => JSON.stringify(e)).join("\n"));
+    const result = status(now);
+    expect(result.events.map((e) => e.status)).toEqual([last, first]);
+    expect(result.state).toBe(expected);
+    expect(result.unresolvedErrors).toHaveLength(last === "error" ? 1 : 0);
+  });
+  it("prefers a newer timestamp even if an older event was appended last", () => {
+    healthyDaemon();
+    const project = { sourceAgent: "codex", workspacePath: "/sample" };
+    const events = [
+      { ...project, timestamp: new Date(now).toISOString(), status: "success" },
+      { ...project, timestamp: new Date(now - 1).toISOString(), status: "error" },
+    ];
+    fs.writeFileSync(path.join(home, "mirror-events.jsonl"), events.map((e) => JSON.stringify(e)).join("\n"));
+    const result = status(now);
+    expect(result.events).toEqual(events);
+    expect(result.state).toBe("running");
+  });
+  it("limits the display without losing a different project's error on a tie", () => {
+    healthyDaemon();
+    const timestamp = new Date(now).toISOString();
+    const events = [
+      { timestamp, workspacePath: "/other", status: "error" },
+      ...Array.from({ length: 60 }, (_, i) => ({ timestamp, workspacePath: "/sample", status: "success", title: String(i) })),
+    ];
+    fs.writeFileSync(path.join(home, "mirror-events.jsonl"), events.map((e) => JSON.stringify(e)).join("\n"));
+    const result = status(now);
+    expect(result.events).toEqual(events.slice(1).reverse());
+    expect(result.unresolvedErrors).toEqual([events[0]]);
+  });
   it("keeps historical records distinct from current successful writes", () => {
     write("mirror-state.json", { sourceSyncMap: { old: { targetAgent: "codex", targetSessionId: "target", turnCount: 2, updatedAt: now - 10000 } } });
     fs.writeFileSync(path.join(home, "mirror-events.jsonl"), JSON.stringify({ timestamp: new Date(now).toISOString(), status: "error", error: "timeout" }) + '\n{"partial":');
