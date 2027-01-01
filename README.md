@@ -94,7 +94,7 @@ amux mirror
 # 启动后台守护进程
 amux daemon start
 
-# 查看状态与实时日志
+# 查看状态与最近日志
 amux daemon status
 amux daemon log
 ```
@@ -157,8 +157,9 @@ amux projects list        # 查看 Codex 与 Antigravity 的项目配对状态
 amux projects sync --yes  # 立即执行项目双向对齐
 amux daemon start|stop    # 启动/停止后台守护进程
 amux daemon status        # 查看守护进程状态
-amux daemon log           # 查看最近镜像克隆日志（默认最后 30 行，输出后退出）
-amux daemon log -n 100    # 指定显示行数（也可用 --lines 100）
+amux daemon log           # 输出最近日志快照（默认 30 行）后退出，不持续跟踪；重新运行可查看新日志
+amux daemon log --lines 5 # 只显示最近 5 行
+amux daemon log -n 5      # 同上，--lines 的短写形式
 amux dashboard            # 单独启动本机运行状态页
 ```
 

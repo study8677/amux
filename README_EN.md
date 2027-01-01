@@ -154,7 +154,9 @@ amux projects list        # List project pairings across Codex & Antigravity
 amux projects sync --yes  # Synchronize project lists bidirectionally
 amux daemon start|stop    # Manage background auto-mirroring daemon
 amux daemon status        # Check daemon status
-amux daemon log           # Tail daemon mirroring logs
+amux daemon log           # Print a snapshot of recent logs (default 30 lines) and exit; rerun to see newer entries
+amux daemon log --lines 5 # Show only the last 5 lines
+amux daemon log -n 5      # Same as above, short form of --lines
 ```
 
 ---
