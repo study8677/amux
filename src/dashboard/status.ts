@@ -50,7 +50,7 @@ function readJson<T>(file: string, fallback: T, warnings: string[]): T {
 }
 
 /** Bound reads so long-running installations keep a lightweight dashboard. */
-function readTail(file: string): string {
+function readTail(file: string, warnings: string[]): string {
   let fd: number | undefined;
   try {
     fd = fs.openSync(path.join(AMUX_HOME, file), "r");
@@ -60,7 +60,8 @@ function readTail(file: string): string {
     fs.readSync(fd, buffer, 0, buffer.length, start);
     const text = buffer.toString("utf8");
     return start ? text.slice(text.indexOf("\n") + 1) : text;
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") warnings.push(`${file} 读取失败`);
     return "";
   } finally {
     if (fd !== undefined) fs.closeSync(fd);
@@ -90,7 +91,7 @@ export function getDashboardStatus(now = Date.now()) {
       !/没有可提取的有效对话内容|既未找到 Codex 会话，也未找到 Antigravity 会话/.test(health.lastError ?? "")
   );
   const events: MirrorEvent[] = [];
-  for (const line of readTail("mirror-events.jsonl").split("\n")) {
+  for (const line of readTail("mirror-events.jsonl", warnings).split("\n")) {
     if (!line.trim()) continue;
     try {
       const event = JSON.parse(line) as MirrorEvent;
@@ -150,6 +151,6 @@ export function getDashboardStatus(now = Date.now()) {
     registryUpdatedAt: registry.updatedAt ?? null,
     projects,
     events: events.slice(0, 60),
-    logs: readTail("daemon.log").split("\n").filter(Boolean).slice(-30),
+    logs: readTail("daemon.log", warnings).split("\n").filter(Boolean).slice(-30),
   };
 }
