@@ -110,4 +110,54 @@ describe("dashboard health evidence", () => {
       await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     }
   });
+
+  function failLogReads(...files: string[]) {
+    const originalOpenSync = fs.openSync.bind(fs);
+    return vi.spyOn(fs, "openSync").mockImplementation(((file: fs.PathLike, flags: fs.OpenMode, mode?: fs.Mode) => {
+      if (files.some((name) => String(file).endsWith(name))) {
+        const error = new Error("permission denied") as NodeJS.ErrnoException;
+        error.code = "EACCES";
+        throw error;
+      }
+      return originalOpenSync(file, flags, mode);
+    }) as typeof fs.openSync);
+  }
+
+  it("does not warn for missing or empty log files", () => {
+    expect(status(now).warnings).toEqual([]);
+    expect(status(now).logs).toEqual([]);
+    fs.writeFileSync(path.join(home, "daemon.log"), "");
+    fs.writeFileSync(path.join(home, "mirror-events.jsonl"), "");
+    expect(status(now).warnings).toEqual([]);
+    expect(status(now).logs).toEqual([]);
+  });
+  it("reads successful log files without warnings", () => {
+    fs.writeFileSync(path.join(home, "daemon.log"), "started\nready\n");
+    fs.writeFileSync(path.join(home, "mirror-events.jsonl"), JSON.stringify({ timestamp: new Date(now).toISOString(), status: "success" }));
+    const result = status(now);
+    expect(result.warnings).toEqual([]);
+    expect(result.logs).toEqual(["started", "ready"]);
+    expect(result.events).toHaveLength(1);
+  });
+  it("warns by filename when either log source is unreadable", () => {
+    healthyDaemon();
+    fs.writeFileSync(path.join(home, "daemon.log"), "ready\n");
+    fs.writeFileSync(path.join(home, "mirror-events.jsonl"), JSON.stringify({ timestamp: new Date(now).toISOString(), status: "success" }));
+    for (const [files, warnings] of [
+      [["daemon.log"], ["daemon.log 读取失败"]],
+      [["mirror-events.jsonl"], ["mirror-events.jsonl 读取失败"]],
+      [["daemon.log", "mirror-events.jsonl"], ["mirror-events.jsonl 读取失败", "daemon.log 读取失败"]],
+    ] as const) {
+      const spy = failLogReads(...files);
+      try {
+        const result = status(now);
+        expect(result.warnings).toEqual(warnings);
+        expect(result.state).toBe("running");
+        if (!files.some((name) => name === "daemon.log")) expect(result.logs).toEqual(["ready"]);
+        if (!files.some((name) => name === "mirror-events.jsonl")) expect(result.events).toHaveLength(1);
+      } finally {
+        spy.mockRestore();
+      }
+    }
+  });
 });
