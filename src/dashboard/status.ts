@@ -150,6 +150,14 @@ export function getDashboardStatus(now = Date.now()) {
     registryUpdatedAt: registry.updatedAt ?? null,
     projects,
     events: events.slice(0, 60),
-    logs: readTail("daemon.log").split("\n").filter(Boolean).slice(-30),
+    logs: parseDashboardLogs(readTail("daemon.log")),
   };
+}
+
+export function parseDashboardLogs(raw: string, limit = 30): string[] {
+  return raw
+    .split(/\r?\n/)
+    .map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line))
+    .filter((line) => line.trim().length > 0)
+    .slice(-limit);
 }
