@@ -97,6 +97,8 @@ export function getDashboardStatus(now = Date.now()) {
       if (event.timestamp && event.status) events.push(event);
     } catch { /* An in-progress final append is retried on the next refresh. */ }
   }
+  // Stable sorting below keeps the last append first on ties, ahead of historical entries.
+  events.reverse();
   const syncState = readJson<{ sourceSyncMap?: Record<string, { targetAgent: string; targetSessionId: string; turnCount: number; updatedAt: number }> }>("mirror-state.json", {}, warnings);
   const knownTargets = new Set(events.map((e) => e.targetSessionId));
   for (const [sourceId, sync] of Object.entries(syncState.sourceSyncMap ?? {})) {
