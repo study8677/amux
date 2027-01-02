@@ -110,4 +110,30 @@ describe("dashboard health evidence", () => {
       await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     }
   });
+  it("keeps the last 30 meaningful log entries consistent across LF and CRLF", () => {
+    const lines = Array.from({ length: 31 }, (_, i) => `  line-${i + 1} 日本語  `);
+    const lf = [lines[0], "", "   \t  ", ...lines.slice(1, 15), "   ", ...lines.slice(15)].join("\n");
+    const crlf = [lines[0], "", "   \t  ", ...lines.slice(1, 15), "   ", ...lines.slice(15)].join("\r\n");
+
+    fs.writeFileSync(path.join(home, "daemon.log"), lf);
+    const lfLogs = status(now).logs;
+    fs.writeFileSync(path.join(home, "daemon.log"), crlf);
+    const crlfLogs = status(now).logs;
+
+    expect(lfLogs).toEqual(lines.slice(-30));
+    expect(crlfLogs).toEqual(lfLogs);
+    expect(lfLogs[0]).toBe("  line-2 日本語  ");
+
+    fs.writeFileSync(path.join(home, "daemon.log"), "");
+    expect(status(now).logs).toEqual([]);
+
+    fs.writeFileSync(path.join(home, "daemon.log"), "   \r\n  \n\t\r\n");
+    expect(status(now).logs).toEqual([]);
+
+    for (const count of [29, 30, 31]) {
+      const sample = Array.from({ length: count }, (_, i) => `entry-${i + 1}`);
+      fs.writeFileSync(path.join(home, "daemon.log"), sample.join("\r\n"));
+      expect(status(now).logs).toEqual(sample.slice(-30));
+    }
+  });
 });
