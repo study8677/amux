@@ -111,3 +111,42 @@ describe("dashboard health evidence", () => {
     }
   });
 });
+
+describe("dashboard log read warnings", () => {
+  const eventFile = "mirror-events.jsonl";
+  const logFile = "daemon.log";
+  const event = { timestamp: new Date(now).toISOString(), status: "success" };
+
+  it("does not warn for missing or empty logs", () => {
+    expect(status(now).warnings).toEqual([]);
+    for (const file of [eventFile, logFile]) fs.writeFileSync(path.join(home, file), "");
+    expect(status(now)).toMatchObject({ warnings: [], events: [], logs: [] });
+  });
+
+  it.each([
+    { failed: [] },
+    { failed: [eventFile] },
+    { failed: [logFile] },
+    { failed: [eventFile, logFile] },
+  ])("keeps other dashboard data when these files fail: $failed", ({ failed }) => {
+    healthyDaemon();
+    write(eventFile, event);
+    fs.writeFileSync(path.join(home, logFile), "ready");
+    const open = fs.openSync;
+    const spy = vi.spyOn(fs, "openSync").mockImplementation((file, flags, mode) => {
+      if (failed.some((name) => file === path.join(home, name))) {
+        throw Object.assign(new Error("permission denied"), { code: "EACCES" });
+      }
+      return open(file, flags, mode);
+    });
+    try {
+      const result = status(now);
+      expect(result.state).toBe("running");
+      expect(result.warnings).toEqual(failed.map((name) => `${name} 读取失败`));
+      expect(result.events).toEqual(failed.includes(eventFile) ? [] : [event]);
+      expect(result.logs).toEqual(failed.includes(logFile) ? [] : ["ready"]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
